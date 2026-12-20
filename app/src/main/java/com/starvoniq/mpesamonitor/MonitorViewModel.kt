@@ -93,6 +93,8 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeTrip(actualPassengers: Int, reason: String?) {
         viewModelScope.launch {
+            // Do one final inbox pass before closing so a recently received SMS is not missed.
+            if (_readPermission.value) SmsInboxSync(getApplication()).sync()
             val trip = dao.getActiveTrip() ?: return@launch
             dao.closeTrip(trip.id, System.currentTimeMillis(), actualPassengers.coerceAtLeast(0), reason?.trim()?.takeIf { it.isNotBlank() })
         }
@@ -116,8 +118,8 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncInbox() {
         if (_syncing.value) return
+        _syncing.value = true
         viewModelScope.launch {
-            _syncing.value = true
             try {
                 val result: SmsSyncResult = SmsInboxSync(getApplication()).sync()
                 _syncMessage.value = when {
