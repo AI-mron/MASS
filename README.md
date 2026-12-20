@@ -1,35 +1,27 @@
 # M-Pesa Monitor
 
-An offline-first Android app for monitoring and reviewing M-Pesa payment confirmation messages.
+Offline-first Android app for monitoring M-Pesa payment confirmation messages from a selected contact.
 
-## Current phase
+## Features
+- Select a phone-number entry from Contacts; use the contact named MPESA00 for the agreed test setup.
+- Monitor the selected contact's actual phone number, not the masked passenger number in the SMS body.
+- Receive SMS broadcasts and process only messages from the selected number.
+- Parse transaction reference, payer name, masked phone, amount, date and time.
+- Store valid transactions locally in Room and ignore duplicate references.
+- Keep unrecognised messages in a separate review list.
+- Show transaction count, total received and newest-first history.
+- Expand transactions to inspect details and original SMS.
+- Test the same parser manually without saving or counting the preview.
 
-Phase 1 — Android project foundation. This phase establishes the Kotlin/Jetpack Compose app shell only. SMS permissions, contact selection, parsing, persistence, and transaction monitoring are intentionally not included yet.
-
-## Technology
-
-- Kotlin
-- Jetpack Compose
-- Material 3
-- Android Gradle Plugin
-
-## Requirements
-
-- JDK 17
-- Android SDK Platform 36
-- Android SDK Build-Tools 36.x
-- Gradle 8.13 (or import the project into Android Studio and allow it to configure Gradle)
+## Stack
+Kotlin, Jetpack Compose, Material 3, Room, Android SMS BroadcastReceiver, Android Contacts picker and JUnit.
 
 ## Build
+Requirements: JDK 17, Android SDK Platform 36, Build-Tools 36.x and Gradle 8.13.
+Run: gradle testDebugUnitTest assembleDebug
 
-From the repository root, run:
+## Permissions
+SMS access is requested at runtime. Contact selection uses Android's system picker and reads only the selected phone-number entry.
 
-```bash
-gradle assembleDebug
-```
-
-Or open the repository in Android Studio and run the `app` configuration on a device/emulator.
-
-## Package
-
-`com.starvoniq.mpesamonitor`
+## Deferred scope
+No trip matching, passenger counts, fare rules, cloud services, AI, Safaricom sender-ID discovery or backend synchronisation.
