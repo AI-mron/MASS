@@ -17,6 +17,7 @@ sealed interface SmsParseResult {
  data class Failure(val reason:String):SmsParseResult
 }
 object MpesSmsParser {
+ private val spamAlertPrefixRegex=Regex("^\\s*Spam\\s+Alert\\s*:\\s*",RegexOption.IGNORE_CASE)
  private val referenceRegex=Regex("^\\s*([A-Z0-9]{8,12})\\s+Confirmed\\b",RegexOption.IGNORE_CASE)
  private val amountRegex=Regex("\\bYou have received\\s+Ksh\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",RegexOption.IGNORE_CASE)
  private val detailsRegex=Regex("\\bfrom\\s+(.+?)\\s+(0\\d{3}\\*{3}\\d{3}|254\\d{3}\\*{3}\\d{3})\\s+on\\s+(\\d{1,2}/\\d{1,2}/\\d{2,4})\\s+at\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\b",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
@@ -25,7 +26,9 @@ object MpesSmsParser {
  private val time=DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("h:mm a").toFormatter(Locale.ENGLISH)
 
  fun parse(message:String):SmsParseResult {
-  val text=message.replace(160.toChar(), ' ').trim()
+  // Safaricom may prepend this warning to otherwise valid M-Pesa confirmations.
+  // Strip it only at the beginning; keep the original SMS untouched in storage.
+  val text=message.replace(160.toChar(), ' ').replace(spamAlertPrefixRegex, "").trim()
   if(text.isBlank()) return SmsParseResult.Failure("The message is empty.")
   val reference=referenceRegex.find(text)?.groupValues?.get(1) ?: return SmsParseResult.Failure("A complete M-Pesa transaction reference was not found.")
   val amountText=amountRegex.find(text)?.groupValues?.get(1) ?: return SmsParseResult.Failure("The received amount could not be found.")
