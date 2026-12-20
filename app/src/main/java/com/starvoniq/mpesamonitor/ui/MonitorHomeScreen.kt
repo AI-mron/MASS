@@ -77,16 +77,31 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     val confirmedPayments = matchingPayments.filter { it.isConfirmed }.sortedByDescending { it.transactionDateTimeMillis }
     val visiblePayments = if (selectedPaymentTab == 0) pendingPayments else confirmedPayments
 
-    LazyColumn(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Column(Modifier.padding(top = 22.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(Modifier.weight(1f)) {
                 Text("MASS", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("Matatu trip and payment monitor", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (activeTrip != null) {
+                IconButton(onClick = { vm.syncInbox() }, enabled = !syncing) {
+                    Text(
+                        if (syncing) "…" else "↻",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SummaryCard("All transactions", count.toString(), Modifier.weight(1f))
@@ -128,14 +143,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                             Text("Current trip", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(activeTrip?.let { "Started ${dateTime(it.startedAtMillis)}" } ?: "No trip is running", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (activeTrip == null) {
-                            Button(onClick = { vm.startTrip() }) { Text("Start trip") }
-                        } else {
-                            IconButton(onClick = { vm.syncInbox() }, enabled = !syncing) {
-                                Text(if (syncing) "…" else "↻", fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
+                        if (activeTrip == null) Button(onClick = { vm.startTrip() }) { Text("Start trip") }
                     }
                     if (activeTrip != null) {
                         Text(activeTrip!!.vehicleLabel.ifBlank { "Vehicle" } + " · Fare KSh ${money(activeTrip!!.fareMinor)} · Capacity ${activeTrip!!.vehicleCapacity}", style = MaterialTheme.typography.bodySmall)
@@ -217,6 +225,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
         item {
             TextButton(onClick = { testOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("Test an M-Pesa message") }
             Spacer(Modifier.height(16.dp))
+        }
         }
     }
 
