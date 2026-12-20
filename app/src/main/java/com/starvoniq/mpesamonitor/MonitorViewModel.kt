@@ -18,6 +18,7 @@ import com.starvoniq.mpesamonitor.sms.SmsSyncResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -93,10 +94,21 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeTrip(actualPassengers: Int, reason: String?) {
         viewModelScope.launch {
-            // Do one final inbox pass before closing so a recently received SMS is not missed.
-            if (_readPermission.value) SmsInboxSync(getApplication()).sync()
-            val trip = dao.getActiveTrip() ?: return@launch
-            dao.closeTrip(trip.id, System.currentTimeMillis(), actualPassengers.coerceAtLeast(0), reason?.trim()?.takeIf { it.isNotBlank() })
+            // Wait for any periodic/manual sync to finish, then perform a final pass before closing.
+            while (_syncing.value) delay(100)
+            _syncing.value = true
+            try {
+                if (_readPermission.value) {
+                    val result = SmsInboxSync(getApplication()).sync()
+                    if (!result.permissionMissing) {
+                        _syncMessage.value = "Final check: added ${result.imported} new payment(s) before trip closure."
+                    }
+                }
+                val trip = dao.getActiveTrip() ?: return@launch
+                dao.closeTrip(trip.id, System.currentTimeMillis(), actualPassengers.coerceAtLeast(0), reason?.trim()?.takeIf { it.isNotBlank() })
+            } finally {
+                _syncing.value = false
+            }
         }
     }
 
