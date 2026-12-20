@@ -18,5 +18,6 @@ data class TransactionEntity(
     @ColumnInfo(defaultValue = "0") val passengerCount: Int = 0,
     @ColumnInfo(defaultValue = "'UNASSIGNED'") val paymentStatus: String = "UNASSIGNED",
     @ColumnInfo(defaultValue = "0") val manuallyAdjusted: Boolean = false,
-    @ColumnInfo(defaultValue = "0") val fareMinor: Long = 0L
+    @ColumnInfo(defaultValue = "0") val fareMinor: Long = 0L,
+    @ColumnInfo(defaultValue = "0") val isConfirmed: Boolean = false
 )
