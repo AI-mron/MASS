@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.starvoniq.mpesamonitor.MonitorViewModel
 import com.starvoniq.mpesamonitor.data.CashEntryEntity
@@ -43,13 +44,13 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     val readPermission by vm.readPermission.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val syncing by vm.syncing.collectAsStateWithLifecycle()
-    val syncMessage by vm.syncMessage.collectAsStateWithLifecycle()
 
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var cashOpen by rememberSaveable { mutableStateOf(false) }
     var endTripOpen by rememberSaveable { mutableStateOf(false) }
     var testOpen by rememberSaveable { mutableStateOf(false) }
-    var adjustment by remember { mutableStateOf<TransactionEntity?>(null) }
+    var paymentSearch by rememberSaveable { mutableStateOf("") }
+    var selectedPaymentTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(activeTrip?.id) {
         if (activeTrip != null) while (true) {
@@ -65,6 +66,14 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     val mpesaTotal = tripPayments.sumOf { it.amountMinor }
     val cashTotal = tripCash.sumOf { it.amountMinor }
     val totalCollected = mpesaTotal + cashTotal
+    val matchingPayments = tripPayments.filter {
+        paymentSearch.isBlank() ||
+            it.senderName.contains(paymentSearch.trim(), ignoreCase = true) ||
+            it.maskedPhone.contains(paymentSearch.trim(), ignoreCase = true)
+    }
+    val pendingPayments = matchingPayments.filter { !it.isConfirmed }.sortedByDescending { it.transactionDateTimeMillis }
+    val confirmedPayments = matchingPayments.filter { it.isConfirmed }.sortedByDescending { it.transactionDateTimeMillis }
+    val visiblePayments = if (selectedPaymentTab == 0) pendingPayments else confirmedPayments
 
     LazyColumn(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp),
@@ -117,14 +126,20 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                             Text("Current trip", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text(activeTrip?.let { "Started ${dateTime(it.startedAtMillis)}" } ?: "No trip is running", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (activeTrip == null) Button(onClick = { vm.startTrip() }) { Text("Start trip") }
-                        else Text("ACTIVE", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        if (activeTrip == null) {
+                            Button(onClick = { vm.startTrip() }) { Text("Start trip") }
+                        } else {
+                            IconButton(onClick = { vm.syncInbox() }, enabled = !syncing) {
+                                Text(if (syncing) "…" else "↻", fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
                     }
                     if (activeTrip != null) {
                         Text(activeTrip!!.vehicleLabel.ifBlank { "Vehicle" } + " · Fare KSh ${money(activeTrip!!.fareMinor)} · Capacity ${activeTrip!!.vehicleCapacity}", style = MaterialTheme.typography.bodySmall)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Metric("M-Pesa pax", mpesaPassengers.toString(), Modifier.weight(1f))
-                            Metric("Cash pax", cashPassengers.toString(), Modifier.weight(1f))
+                            Metric("M-Pesa passengers", mpesaPassengers.toString(), Modifier.weight(1f))
+                            Metric("Cash passengers", cashPassengers.toString(), Modifier.weight(1f))
                             Metric("Capacity", activeTrip!!.vehicleCapacity.toString(), Modifier.weight(1f))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -136,15 +151,9 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                             Text("Warning: recorded paid passengers exceed vehicle capacity. Review payment counts before closing.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                         Text("Total collected: KSh ${money(totalCollected)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { cashOpen = true }, modifier = Modifier.weight(1f)) { Text("Record cash") }
-                            OutlinedButton(onClick = { vm.syncInbox() }, enabled = !syncing, modifier = Modifier.weight(1f)) { Text(if (syncing) "Syncing…" else "Refresh SMS") }
                             Button(onClick = { endTripOpen = true }, modifier = Modifier.weight(1f)) { Text("End trip") }
-                        }
-                        Text("SMS inbox recovery runs every minute while this screen is open and when the app returns to the foreground.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        syncMessage?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                            TextButton(onClick = { vm.clearSyncMessage() }) { Text("Dismiss") }
                         }
                     } else {
                         Text("Configure the vehicle, fare and capacity before starting a trip. Only M-Pesa payments timestamped from the trip start are included.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -153,10 +162,36 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
             }
         }
         if (activeTrip != null) {
-            item { Text("Trip payments", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
-            if (tripPayments.isEmpty()) item { EmptyState("No payments yet", "New M-Pesa payments will be linked to this trip.") }
-            else items(tripPayments, key = { "payment-${it.reference}" }) { payment ->
-                TransactionCard(payment) { adjustment = payment }
+            item { Text("Passengers paid", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+            item {
+                OutlinedTextField(
+                    value = paymentSearch,
+                    onValueChange = { paymentSearch = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Search passenger name") },
+                    placeholder = { Text("Enter payer name") }
+                )
+            }
+            item {
+                TabRow(selectedTabIndex = selectedPaymentTab) {
+                    Tab(selected = selectedPaymentTab == 0, onClick = { selectedPaymentTab = 0 },
+                        text = { Text("To verify (${pendingPayments.size})") })
+                    Tab(selected = selectedPaymentTab == 1, onClick = { selectedPaymentTab = 1 },
+                        text = { Text("Confirmed (${confirmedPayments.size})") })
+                }
+            }
+            if (tripPayments.isEmpty()) {
+                item { EmptyState("No payments yet", "New M-Pesa payments will appear here.") }
+            } else if (visiblePayments.isEmpty()) {
+                item {
+                    EmptyState(
+                        if (paymentSearch.isNotBlank()) "No matching passengers" else if (selectedPaymentTab == 0) "All payments verified" else "No confirmed payments",
+                        if (paymentSearch.isNotBlank()) "Try another passenger name." else if (selectedPaymentTab == 0) "New payments will appear here for verification." else "Payments you confirm will appear here."
+                    )
+                }
+            } else items(visiblePayments, key = { "payment-${it.reference}" }) { payment ->
+                TransactionCard(payment, onConfirm = { vm.confirmPayment(payment.reference) })
             }
             if (tripCash.isNotEmpty()) {
                 item { Text("Cash entries", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
@@ -170,8 +205,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
             TripHistoryCard(
                 trip,
                 transactions.filter { it.tripId == trip.id },
-                cashEntries.filter { it.tripId == trip.id },
-                onAdjust = { adjustment = it }
+                cashEntries.filter { it.tripId == trip.id }
             )
         }
         if (issues.isNotEmpty()) {
@@ -196,7 +230,6 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
             onClose = { pax, reason -> vm.closeTrip(pax, reason); endTripOpen = false }
         )
     }
-    adjustment?.let { payment -> AdjustPaymentDialog(payment, { adjustment = null }) { vm.adjustPayment(payment.reference, it); adjustment = null } }
     if (testOpen) ManualTestDialog { testOpen = false }
 }
 
@@ -218,30 +251,56 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     }
 }
 
-@Composable private fun TransactionCard(item: TransactionEntity, onAdjust: (() -> Unit)? = null) {
+@Composable private fun TransactionCard(item: TransactionEntity, onConfirm: () -> Unit) {
     var expanded by rememberSaveable(item.reference) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth().clickable { expanded = !expanded }, shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val isUnderpaid = item.paymentStatus == "UNDERPAID"
+    Card(
+        Modifier.fillMaxWidth().clickable { expanded = !expanded },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isUnderpaid) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
+                else MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(item.senderName, fontWeight = FontWeight.SemiBold)
-                    Text("${item.maskedPhone} · ${dateTime(item.transactionDateTimeMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${item.maskedPhone} · ${timeOnly(item.transactionDateTimeMillis)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text("KSh ${money(item.amountMinor)}", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("${item.passengerCount} pax · ${item.paymentStatus}", style = MaterialTheme.typography.labelMedium, color = statusColor(item.paymentStatus))
-                if (onAdjust != null) TextButton(onClick = onAdjust) { Text("Correct count") }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("${item.passengerCount} ${if (item.passengerCount == 1) "passenger" else "passengers"}",
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    if (isUnderpaid) {
+                        Surface(color = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
+                            shape = RoundedCornerShape(7.dp)) {
+                            Text("UNDERPAID — REVIEW", modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.labelMedium)
+                        }
+                    } else {
+                        Text(paymentStatusLabel(item.paymentStatus), style = MaterialTheme.typography.labelMedium,
+                            color = statusColor(item.paymentStatus), fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (item.isConfirmed) {
+                    Text("✓ Confirmed", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                } else {
+                    TextButton(onClick = onConfirm) {
+                        Text("✓ Confirm", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             if (expanded) {
                 HorizontalDivider()
                 Detail("Reference", item.reference)
                 Detail("Fare used", "KSh ${money(item.fareMinor)}")
                 if (item.paymentStatus == "PARTIAL" && item.fareMinor > 0L) {
-                    Detail("Partial remainder", "KSh ${money(item.amountMinor % item.fareMinor)}")
+                    Detail("Unmatched amount", "KSh ${money(item.amountMinor % item.fareMinor)}")
                 }
                 Text(item.originalSms, style = MaterialTheme.typography.bodySmall)
-                if (item.manuallyAdjusted) Text("Passenger count manually corrected", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -251,7 +310,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
-                Text("${item.passengerCount} cash passenger(s)", fontWeight = FontWeight.SemiBold)
+                Text("${item.passengerCount} ${if (item.passengerCount == 1) "cash passenger" else "cash passengers"}", fontWeight = FontWeight.SemiBold)
                 Text(dateTime(item.createdAtMillis), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (item.note.isNotBlank()) Text(item.note, style = MaterialTheme.typography.bodySmall)
             }
@@ -260,7 +319,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     }
 }
 
-@Composable private fun TripHistoryCard(trip: TripEntity, payments: List<TransactionEntity>, cash: List<CashEntryEntity>, onAdjust: (TransactionEntity) -> Unit) {
+@Composable private fun TripHistoryCard(trip: TripEntity, payments: List<TransactionEntity>, cash: List<CashEntryEntity>) {
     var expanded by rememberSaveable(trip.id) { mutableStateOf(false) }
     val mpesa = payments.sumOf { it.amountMinor }
     val cashTotal = cash.sumOf { it.amountMinor }
@@ -291,9 +350,8 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
                                 Text("${payment.senderName} · KSh ${money(payment.amountMinor)}", style = MaterialTheme.typography.bodySmall)
-                                Text("${payment.passengerCount} pax · ${payment.paymentStatus}", style = MaterialTheme.typography.labelSmall, color = statusColor(payment.paymentStatus))
+                                Text("${payment.passengerCount} ${if (payment.passengerCount == 1) "passenger" else "passengers"} · ${paymentStatusLabel(payment.paymentStatus)}", style = MaterialTheme.typography.labelSmall, color = statusColor(payment.paymentStatus))
                             }
-                            TextButton(onClick = { onAdjust(payment) }) { Text("Correct") }
                         }
                     }
                 }
@@ -402,23 +460,6 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     )
 }
 
-@Composable private fun AdjustPaymentDialog(item: TransactionEntity, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
-    var pax by rememberSaveable(item.reference) { mutableStateOf(item.passengerCount.toString()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Correct passenger count") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("KSh ${money(item.amountMinor)} · ${item.reference}")
-                OutlinedTextField(pax, { pax = it.filter(Char::isDigit) }, label = { Text("Passenger fares represented") }, singleLine = true)
-                Text("Use this when the automatic fare calculation does not match the actual passengers covered.", style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = { TextButton(onClick = { onSave(pax.toIntOrNull() ?: 0) }, enabled = (pax.toIntOrNull() ?: -1) >= 0) { Text("Save correction") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
 @Composable private fun ManualTestDialog(onDismiss: () -> Unit) {
     var message by rememberSaveable { mutableStateOf("") }
     var result by remember { mutableStateOf<SmsParseResult?>(null) }
@@ -459,3 +500,14 @@ private fun money(minor: Long) = NumberFormat.getNumberInstance(Locale("en", "KE
 
 private fun dateTime(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     .format(DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a", Locale.ENGLISH))
+
+private fun timeOnly(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+    .format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH))
+
+private fun paymentStatusLabel(status: String) = when (status) {
+    "EXACT" -> "Paid"
+    "UNDERPAID" -> "Underpaid"
+    "PARTIAL" -> "Partial payment"
+    "OVERPAID" -> "Overpaid"
+    else -> "Needs review"
+}
