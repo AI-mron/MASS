@@ -10,6 +10,17 @@ class MpesSmsParserTest {
   assertEquals("UL9A2B3C4D",p.reference);assertEquals("SAM NG",p.senderName)
   assertEquals("0721***371",p.maskedPhone);assertEquals(99000L,p.amountMinor)
  }
+ @Test fun parsesSafaricomSpamAlertPrefixedMessage(){
+  val prefixed="Spam Alert:"+sms
+  val result=MpesSmsParser.parse(prefixed);assertTrue(result is SmsParseResult.Success)
+  val p=(result as SmsParseResult.Success).transaction
+  assertEquals("UL9A2B3C4D",p.reference);assertEquals("SAM NG",p.senderName)
+  assertEquals("0721***371",p.maskedPhone);assertEquals(99000L,p.amountMinor)
+ }
+ @Test fun parsesSpamAlertPrefixCaseInsensitivelyWithWhitespace(){
+  val prefixed="  sPaM   aLeRt :   "+sms
+  assertTrue(MpesSmsParser.parse(prefixed) is SmsParseResult.Success)
+ }
  @Test fun parsesCommaSeparatedAmounts(){
   val result=MpesSmsParser.parse(sms.replace("Ksh990.00","Ksh12,990.50"))
   assertTrue(result is SmsParseResult.Success);assertEquals(1299050L,(result as SmsParseResult.Success).transaction.amountMinor)
