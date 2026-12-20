@@ -53,6 +53,8 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     var selectedPaymentTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(activeTrip?.id) {
+        paymentSearch = ""
+        selectedPaymentTab = 0
         if (activeTrip != null) while (true) {
             delay(60_000)
             vm.syncInbox()
@@ -114,7 +116,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                     if (!permission || !readPermission) {
                         Text("SMS receive access handles new messages. Read access allows recovery of messages received while MASS was closed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(onClick = onRequestPermission) { Text("Enable SMS access") }
-                    } else Text("Live SMS monitoring and inbox recovery are enabled.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
                 }
             }
         }
