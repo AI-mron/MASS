@@ -14,6 +14,10 @@ class MpesSmsParserTest {
   val result=MpesSmsParser.parse(sms.replace("Ksh990.00","Ksh12,990.50"))
   assertTrue(result is SmsParseResult.Success);assertEquals(1299050L,(result as SmsParseResult.Success).transaction.amountMinor)
  }
- @Test fun doesNotTreatMpesaBalanceAsReceivedAmount(){\n  val noReceivedAmount=sms.replace("You have received Ksh990.00","You have received an amount")\n  assertTrue(MpesSmsParser.parse(noReceivedAmount) is SmsParseResult.Failure)\n }\n @Test fun rejectsIncompleteReference(){assertTrue(MpesSmsParser.parse(sms.replace("UL9A2B3C4D","UL123")) is SmsParseResult.Failure)}
+ @Test fun doesNotTreatMpesaBalanceAsReceivedAmount(){
+  val noReceivedAmount=sms.replace("You have received Ksh990.00","You have received an amount")
+  assertTrue(MpesSmsParser.parse(noReceivedAmount) is SmsParseResult.Failure)
+ }
+ @Test fun rejectsIncompleteReference(){assertTrue(MpesSmsParser.parse(sms.replace("UL9A2B3C4D","UL123")) is SmsParseResult.Failure)}
  @Test fun rejectsUnconfirmedMessages(){assertTrue(MpesSmsParser.parse(sms.replace("Confirmed.","Pending.")) is SmsParseResult.Failure)}
 }
