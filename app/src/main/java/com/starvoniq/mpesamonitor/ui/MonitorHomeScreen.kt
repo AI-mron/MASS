@@ -131,6 +131,10 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                             Metric("M-Pesa", "KSh ${money(mpesaTotal)}", Modifier.weight(1f))
                             Metric("Cash", "KSh ${money(cashTotal)}", Modifier.weight(1f))
                         }
+                        Text("Recorded passengers: ${mpesaPassengers + cashPassengers} / ${activeTrip!!.vehicleCapacity}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        if (mpesaPassengers + cashPassengers > activeTrip!!.vehicleCapacity) {
+                            Text("Warning: recorded paid passengers exceed vehicle capacity. Review payment counts before closing.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                         Text("Total collected: KSh ${money(totalCollected)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(onClick = { cashOpen = true }, modifier = Modifier.weight(1f)) { Text("Record cash") }
@@ -228,6 +232,9 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                 HorizontalDivider()
                 Detail("Reference", item.reference)
                 Detail("Fare used", "KSh ${money(item.fareMinor)}")
+                if (item.paymentStatus == "PARTIAL" && item.fareMinor > 0L) {
+                    Detail("Partial remainder", "KSh ${money(item.amountMinor % item.fareMinor)}")
+                }
                 Text(item.originalSms, style = MaterialTheme.typography.bodySmall)
                 if (item.manuallyAdjusted) Text("Passenger count manually corrected", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
             }
@@ -419,6 +426,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
 @Composable private fun statusColor(status: String) = when (status) {
     "EXACT" -> MaterialTheme.colorScheme.primary
     "PARTIAL", "UNDERPAID" -> MaterialTheme.colorScheme.error
+    "OVERPAID" -> MaterialTheme.colorScheme.tertiary
     else -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
