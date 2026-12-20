@@ -25,7 +25,7 @@ object MpesSmsParser {
  private val time=DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("h:mm a").toFormatter(Locale.ENGLISH)
 
  fun parse(message:String):SmsParseResult {
-  val text=message.replace('\\u00A0',' ').trim()
+  val text=message.replace(160.toChar(), ' ').trim()
   if(text.isBlank()) return SmsParseResult.Failure("The message is empty.")
   val reference=referenceRegex.find(text)?.groupValues?.get(1) ?: return SmsParseResult.Failure("A complete M-Pesa transaction reference was not found.")
   val amountText=amountRegex.find(text)?.groupValues?.get(1) ?: return SmsParseResult.Failure("The received amount could not be found.")
