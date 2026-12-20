@@ -137,7 +137,14 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
                 _syncMessage.value = when {
                     result.permissionMissing -> "Allow SMS reading to recover messages from the inbox."
                     result.scanned == 0 -> "No matching M-Pesa messages found since this trip started."
-                    else -> "Checked ${result.scanned} message(s); added ${result.imported} new payment(s)."
+                    else -> buildString {
+                        append("Checked ${result.scanned} message(s): ")
+                        append("${result.imported} new payment(s) added")
+                        if (result.linkedExisting > 0) append(", ${result.linkedExisting} previously saved payment(s) linked to this trip")
+                        if (result.alreadyLinked > 0) append(", ${result.alreadyLinked} already linked")
+                        if (result.parseFailures > 0) append(", ${result.parseFailures} could not be parsed (see Messages needing review)")
+                        append(".")
+                    }
                 }
             } catch (e: Exception) {
                 _syncMessage.value = "Could not sync SMS messages: ${e.message ?: "unknown error"}"
