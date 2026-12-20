@@ -2,6 +2,7 @@ package com.starvoniq.mpesamonitor.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,15 +26,18 @@ import java.util.Locale
 
 @Composable
 fun MonitorHomeScreen(vm:MonitorViewModel,onChooseSender:()->Unit,onRequestPermission:()->Unit) {
- val transactions by vm.transactions.collectAsState()
- val count by vm.count.collectAsState()
- val total by vm.totalMinor.collectAsState()
- val issues by vm.issues.collectAsState()
- val sender by vm.sender.collectAsState()
- val permission by vm.permission.collectAsState()
+ val transactions by vm.transactions.collectAsStateWithLifecycle()
+ val count by vm.count.collectAsStateWithLifecycle()
+ val total by vm.totalMinor.collectAsStateWithLifecycle()
+ val issues by vm.issues.collectAsStateWithLifecycle()
+ val sender by vm.sender.collectAsStateWithLifecycle()
+ val permission by vm.permission.collectAsStateWithLifecycle()
  var testOpen by rememberSaveable { mutableStateOf(false) }
 
- LazyColumn(Modifier.padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+ LazyColumn(
+  modifier=Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=16.dp),
+  verticalArrangement=Arrangement.spacedBy(12.dp)
+ ) {
   item {
    Column(Modifier.fillMaxWidth().padding(top=22.dp,bottom=4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
     Text("M-Pesa Monitor",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
