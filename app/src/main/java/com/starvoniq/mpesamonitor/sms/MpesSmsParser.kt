@@ -18,7 +18,7 @@ sealed interface SmsParseResult {
 }
 object MpesSmsParser {
  private val referenceRegex=Regex("^\\s*([A-Z0-9]{8,12})\\s+Confirmed\\b",RegexOption.IGNORE_CASE)
- private val amountRegex=Regex("\\bKsh\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",RegexOption.IGNORE_CASE)
+ private val amountRegex=Regex("\\bYou have received\\s+Ksh\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",RegexOption.IGNORE_CASE)
  private val detailsRegex=Regex("\\bfrom\\s+(.+?)\\s+(0\\d{3}\\*{3}\\d{3}|254\\d{3}\\*{3}\\d{3})\\s+on\\s+(\\d{1,2}/\\d{1,2}/\\d{2,4})\\s+at\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\b",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
  private val shortDate=DateTimeFormatterBuilder().appendPattern("d/M/").appendValueReduced(ChronoField.YEAR,2,2,2000).toFormatter(Locale.ENGLISH)
  private val fullDate=DateTimeFormatter.ofPattern("d/M/uuuu",Locale.ENGLISH)
