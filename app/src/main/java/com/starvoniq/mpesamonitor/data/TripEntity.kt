@@ -1,6 +1,9 @@
 package com.starvoniq.mpesamonitor.data
+
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+
 @Entity(tableName = "trips")
 data class TripEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -8,7 +11,7 @@ data class TripEntity(
     val endedAtMillis: Long? = null,
     val actualPassengerCount: Int? = null,
     val unresolvedReason: String? = null,
-    val fareMinor: Long = 10_000L,
-    val vehicleCapacity: Int = 14,
-    val vehicleLabel: String = ""
+    @ColumnInfo(defaultValue = "10000") val fareMinor: Long = 10_000L,
+    @ColumnInfo(defaultValue = "14") val vehicleCapacity: Int = 14,
+    @ColumnInfo(defaultValue = "''") val vehicleLabel: String = ""
 )
