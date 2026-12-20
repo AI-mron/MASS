@@ -1,0 +1,46 @@
+package com.starvoniq.mpesamonitor.sms
+
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.temporal.ChronoField
+import java.util.Locale
+
+data class ParsedMpesaMessage(val reference:String,val senderName:String,val maskedPhone:String,val amountMinor:Long,val transactionDateTimeMillis:Long)
+sealed interface SmsParseResult {
+ data class Success(val transaction:ParsedMpesaMessage):SmsParseResult
+ data class Failure(val reason:String):SmsParseResult
+}
+object MpesSmsParser {
+ private val referenceRegex=Regex("^\\s*([A-Z0-9]{8,12})\\s+Confirmed\\b",RegexOption.IGNORE_CASE)
+ private val amountRegex=Regex("\\bKsh\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",RegexOption.IGNORE_CASE)
+ private val detailsRegex=Regex("\\bfrom\\s+(.+?)\\s+(0\\d{3}\\*{3}\\d{3}|254\\d{3}\\*{3}\\d{3})\\s+on\\s+(\\d{1,2}/\\d{1,2}/\\d{2,4})\\s+at\\s+(\\d{1,2}:\\d{2}\\s*[AP]M)\\b",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
+ private val shortDate=DateTimeFormatterBuilder().appendPattern("d/M/").appendValueReduced(ChronoField.YEAR,2,2,2000).toFormatter(Locale.ENGLISH)
+ private val fullDate=DateTimeFormatter.ofPattern("d/M/uuuu",Locale.ENGLISH)
+ private val time=DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("h:mm a").toFormatter(Locale.ENGLISH)
+
+ fun parse(message:String):SmsParseResult {
+  val text=message.replace('\\u00A0',' ').trim()
+  if(text.isBlank()) return SmsParseResult.Failure("The message is empty.")
+  val reference=referenceRegex.find(text)?.groupValues?.get(1) ?: return SmsParseResult.Failure("A complete M-Pesa transaction reference was not found.")
+  val amountText=amountRegex.find(text)?.groupValues?.get(1) ?: return SmsParseResult.Failure("The received amount could not be found.")
+  val amount=try { BigDecimal(amountText.replace(",","")).movePointRight(2).setScale(0,RoundingMode.UNNECESSARY).longValueExact() }
+   catch(_:Exception){return SmsParseResult.Failure("The received amount is invalid.")}
+  val details=detailsRegex.find(text) ?: return SmsParseResult.Failure("The payer name, masked phone, date, or time is missing or not recognised.")
+  val name=details.groupValues[1].replace(Regex("\\s+")," ").trim()
+  val phone=details.groupValues[2]
+  val dateText=details.groupValues[3]
+  val timeText=details.groupValues[4].replace(Regex("\\s+")," ").trim().uppercase(Locale.ENGLISH)
+  if(name.isBlank()) return SmsParseResult.Failure("The payer name is missing.")
+  val timestamp=try {
+   val date=if(dateText.substringAfterLast('/').length==2) LocalDate.parse(dateText,shortDate) else LocalDate.parse(dateText,fullDate)
+   LocalDateTime.of(date,LocalTime.parse(timeText,time)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+  } catch(_:Exception){return SmsParseResult.Failure("The transaction date or time is invalid.")}
+  return SmsParseResult.Success(ParsedMpesaMessage(reference.uppercase(Locale.ENGLISH),name,phone,amount,timestamp))
+ }
+}
