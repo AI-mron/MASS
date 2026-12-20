@@ -167,7 +167,12 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
         val completedTrips = trips.filter { it.endedAtMillis != null }
         if (completedTrips.isEmpty()) item { EmptyState("No completed trips", "Trip reconciliations will be saved here.") }
         else items(completedTrips, key = { "history-${it.id}" }) { trip ->
-            TripHistoryCard(trip, transactions.filter { it.tripId == trip.id }, cashEntries.filter { it.tripId == trip.id })
+            TripHistoryCard(
+                trip,
+                transactions.filter { it.tripId == trip.id },
+                cashEntries.filter { it.tripId == trip.id },
+                onAdjust = { adjustment = it }
+            )
         }
         if (issues.isNotEmpty()) {
             item { Text("Messages needing review (${issues.size})", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
@@ -255,7 +260,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     }
 }
 
-@Composable private fun TripHistoryCard(trip: TripEntity, payments: List<TransactionEntity>, cash: List<CashEntryEntity>) {
+@Composable private fun TripHistoryCard(trip: TripEntity, payments: List<TransactionEntity>, cash: List<CashEntryEntity>, onAdjust: (TransactionEntity) -> Unit) {
     var expanded by rememberSaveable(trip.id) { mutableStateOf(false) }
     val mpesa = payments.sumOf { it.amountMinor }
     val cashTotal = cash.sumOf { it.amountMinor }
@@ -273,8 +278,25 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                 Detail("Capacity", trip.vehicleCapacity.toString())
                 Detail("M-Pesa", "KSh ${money(mpesa)}")
                 Detail("Cash", "KSh ${money(cashTotal)}")
-                trip.actualPassengerCount?.let { Detail("Expected revenue", "KSh ${money(it * trip.fareMinor)}") }
+                trip.actualPassengerCount?.let {
+                    val expected = it.toLong() * trip.fareMinor
+                    Detail("Expected revenue", "KSh ${money(expected)}")
+                    Detail("Difference", "KSh ${money(mpesa + cashTotal - expected)}")
+                }
                 trip.unresolvedReason?.let { Text("Closure note: $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                if (payments.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("M-Pesa transactions", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                    payments.forEach { payment ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${payment.senderName} · KSh ${money(payment.amountMinor)}", style = MaterialTheme.typography.bodySmall)
+                                Text("${payment.passengerCount} pax · ${payment.paymentStatus}", style = MaterialTheme.typography.labelSmall, color = statusColor(payment.paymentStatus))
+                            }
+                            TextButton(onClick = { onAdjust(payment) }) { Text("Correct") }
+                        }
+                    }
+                }
             }
         }
     }
