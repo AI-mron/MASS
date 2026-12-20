@@ -39,11 +39,22 @@ class SmsInboxSync(private val context: Context) {
                 if (!PhoneNumberMatcher.matches(sender.number, address)) continue
                 scanned++
                 val parsed = MpesSmsParser.parse(body)
-                if (parsed is SmsParseResult.Success &&
-                    parsed.transaction.transactionDateTimeMillis >= trip.startedAtMillis &&
-                    dao.findTransaction(parsed.transaction.reference) == null &&
-                    ingestion.ingest(address, body, receivedAt)
-                ) imported++
+                if (parsed !is SmsParseResult.Success || parsed.transaction.transactionDateTimeMillis < trip.startedAtMillis) continue
+                val payment = parsed.transaction
+                val existing = dao.findTransaction(payment.reference)
+                if (existing == null) {
+                    if (ingestion.ingest(address, body, receivedAt)) imported++
+                } else if (existing.tripId == null) {
+                    val assessment = FarePaymentCalculator.assess(payment.amountMinor, trip.fareMinor)
+                    dao.assignTransactionToTrip(
+                        reference = payment.reference,
+                        tripId = trip.id,
+                        passengers = assessment.passengerCount,
+                        status = assessment.status,
+                        fareMinor = trip.fareMinor
+                    )
+                    imported++
+                }
             }
         }
         return SmsSyncResult(scanned, imported)
