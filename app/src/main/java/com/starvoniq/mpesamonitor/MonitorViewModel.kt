@@ -102,11 +102,13 @@ class MonitorViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val transaction = dao.findTransaction(reference) ?: return@launch
             val fare = transaction.fareMinor
+            val expected = passengers.toLong().coerceAtLeast(0L) * fare
             val status = when {
-                passengers <= 0 -> "UNDERPAID"
-                fare <= 0L -> "UNASSIGNED"
-                transaction.amountMinor % fare == 0L -> "EXACT"
-                else -> "PARTIAL"
+                passengers <= 0 || fare <= 0L -> "UNDERPAID"
+                transaction.amountMinor < expected -> "UNDERPAID"
+                transaction.amountMinor == expected -> "EXACT"
+                transaction.amountMinor % fare != 0L -> "PARTIAL"
+                else -> "OVERPAID"
             }
             dao.adjustTransaction(reference, passengers.coerceAtLeast(0), status)
         }
