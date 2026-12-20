@@ -38,6 +38,9 @@ interface TransactionDao {
     suspend fun insertCashEntry(item: CashEntryEntity): Long
     @Query("UPDATE trips SET endedAtMillis = :endedAt, actualPassengerCount = :actualPassengers, unresolvedReason = :reason WHERE id = :tripId")
     suspend fun closeTrip(tripId: Long, endedAt: Long, actualPassengers: Int, reason: String?)
+    @Query("UPDATE transactions SET tripId = :tripId, passengerCount = :passengers, paymentStatus = :status, fareMinor = :fareMinor WHERE reference = :reference AND tripId IS NULL")
+    suspend fun assignTransactionToTrip(reference: String, tripId: Long, passengers: Int, status: String, fareMinor: Long)
+
     @Query("UPDATE transactions SET passengerCount = :passengers, paymentStatus = :status, manuallyAdjusted = 1 WHERE reference = :reference")
     suspend fun adjustTransaction(reference: String, passengers: Int, status: String)
 }
