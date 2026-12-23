@@ -24,6 +24,40 @@ class FarePaymentCalculatorTest {
         assertEquals("PARTIAL", result.status)
     }
 
+    @Test fun twoPartialPaymentsFromSamePayerCompleteOnePassenger() {
+        val result = FarePaymentCalculator.assessCumulative(listOf(5_000L, 5_000L), 10_000L)
+        assertEquals(listOf(0, 1), result.map { it.passengerCount })
+        assertEquals(listOf("UNDERPAID", "EXACT"), result.map { it.status })
+    }
+
+    @Test fun twoFullPaymentsAllocateOnePassengerEach() {
+        val result = FarePaymentCalculator.assessCumulative(listOf(10_000L, 10_000L), 10_000L)
+        assertEquals(listOf(1, 1), result.map { it.passengerCount })
+        assertEquals(listOf("EXACT", "EXACT"), result.map { it.status })
+    }
+
+    @Test fun partialPaymentAfterFullPaymentCanCompleteSecondPassenger() {
+        val result = FarePaymentCalculator.assessCumulative(
+            listOf(10_000L, 5_000L, 5_000L), 10_000L
+        )
+        assertEquals(listOf(1, 0, 1), result.map { it.passengerCount })
+        assertEquals(0L, result.last().remainderMinor)
+    }
+
+    @Test fun remainderIsKeptAfterCompletedFareUnits() {
+        val result = FarePaymentCalculator.assessCumulative(listOf(25_000L), 10_000L)
+        assertEquals(2, result.single().passengerCount)
+        assertEquals(5_000L, result.single().remainderMinor)
+        assertEquals("PARTIAL", result.single().status)
+    }
+
+    @Test fun differentPayersCanBeCalculatedIndependently() {
+        val john = FarePaymentCalculator.assessCumulative(listOf(5_000L, 5_000L), 10_000L)
+        val jane = FarePaymentCalculator.assessCumulative(listOf(5_000L), 10_000L)
+        assertEquals(1, john.sumOf { it.passengerCount })
+        assertEquals(0, jane.sumOf { it.passengerCount })
+    }
+
     @Test fun amountBelowOneFareIsUnderpaid() {
         val result = FarePaymentCalculator.assess(5_000L, 10_000L)
         assertEquals(0, result.passengerCount)
