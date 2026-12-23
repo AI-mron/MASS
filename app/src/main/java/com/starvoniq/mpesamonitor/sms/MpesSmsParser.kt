@@ -20,6 +20,7 @@ object MpesSmsParser {
  private val spamAlertPrefixRegex=Regex("^\\s*Spam\\s+Alert\\s*:\\s*",RegexOption.IGNORE_CASE)
  private val referenceRegex=Regex("^\\s*([A-Z0-9]{8,12})\\s+Confirmed\\b",RegexOption.IGNORE_CASE)
  private val amountRegex=Regex("\\bYou have received\\s+Ksh\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)",RegexOption.IGNORE_CASE)
+ private val receivedMoneyMessageRegex=Regex("^\\s*(?:Spam\\s+Alert\\s*:\\s*)?[A-Z0-9]{8,12}\\s+Confirmed\\b.*?\\bYou have received\\s+Ksh\\s*[0-9]",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
  // Accept both 12-hour (7:58 PM) and 24-hour (19:58) clocks. Some test
  // messages contain a redundant but consistent marker (19:58 PM).
  private val detailsRegex=Regex("\\bfrom\\s+(.+?)\\s+(0\\d{3}\\*{3}\\d{3}|254\\d{3}\\*{3}\\d{3})\\s+on\\s+(\\d{1,2}/\\d{1,2}/\\d{2,4})\\s+at\\s+(\\d{1,2}:\\d{2}(?:\\s*[AP]M)?)\\b",setOf(RegexOption.IGNORE_CASE,RegexOption.DOT_MATCHES_ALL))
@@ -46,6 +47,10 @@ object MpesSmsParser {
   }
   require(isConsistent) { "The AM/PM marker conflicts with the 24-hour time." }
   return LocalTime.parse(clock,twentyFourHourTime)
+ }
+
+ fun isReceivedMoneyMessage(message:String):Boolean {
+  return receivedMoneyMessageRegex.containsMatchIn(message.replace(160.toChar(), ' ').trim())
  }
 
  fun parse(message:String):SmsParseResult {
