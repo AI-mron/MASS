@@ -64,6 +64,22 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     val tripPayments = if (activeTrip == null) emptyList() else transactions.filter { it.tripId == activeTrip!!.id }
     val tripCash = if (activeTrip == null) emptyList() else cashEntries.filter { it.tripId == activeTrip!!.id }
     val mpesaPassengers = tripPayments.sumOf { it.passengerCount }
+    // Generate stable passenger labels across all receipts from the same payer.
+    // Receipts remain separate records, but completed fare units are shown once.
+    val passengerLabelsByReference = buildMap<String, List<String>> {
+        tripPayments.groupBy { it.maskedPhone }.values.forEach { payerPayments ->
+            var passengerNumber = 1
+            payerPayments.sortedWith(compareBy<TransactionEntity> { it.receivedAtMillis }
+                .thenBy { it.transactionDateTimeMillis }.thenBy { it.reference }).forEach { payment ->
+                val labels = (0 until payment.passengerCount).map {
+                    val label = if (passengerNumber == 1) payment.senderName else "${payment.senderName} #${passengerNumber}"
+                    passengerNumber++
+                    label
+                }
+                put(payment.reference, labels)
+            }
+        }
+    }
     val cashPassengers = tripCash.sumOf { it.passengerCount }
     val mpesaTotal = tripPayments.sumOf { it.amountMinor }
     val cashTotal = tripCash.sumOf { it.amountMinor }
@@ -201,7 +217,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                     )
                 }
             } else items(visiblePayments, key = { "payment-${it.reference}" }) { payment ->
-                TransactionCard(payment, onConfirm = { vm.confirmPayment(payment.reference) })
+                TransactionCard(payment, passengerLabelsByReference[payment.reference].orEmpty(), onConfirm = { vm.confirmPayment(payment.reference) })
             }
             if (tripCash.isNotEmpty()) {
                 item { Text("Cash entries", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
@@ -262,7 +278,7 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
     }
 }
 
-@Composable private fun TransactionCard(item: TransactionEntity, onConfirm: () -> Unit) {
+@Composable private fun TransactionCard(item: TransactionEntity, passengerLabels: List<String>, onConfirm: () -> Unit) {
     var expanded by rememberSaveable(item.reference) { mutableStateOf(false) }
     val isUnderpaid = item.paymentStatus == "UNDERPAID"
     Card(
@@ -283,8 +299,11 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("${item.passengerCount} ${if (item.passengerCount == 1) "passenger" else "passengers"}",
-                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (passengerLabels.isNotEmpty()) passengerLabels.joinToString(", ")
+                        else "${item.passengerCount} ${if (item.passengerCount == 1) "passenger" else "passengers"}",
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold
+                    )
                     if (isUnderpaid) {
                         Surface(color = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
                             shape = RoundedCornerShape(7.dp)) {
