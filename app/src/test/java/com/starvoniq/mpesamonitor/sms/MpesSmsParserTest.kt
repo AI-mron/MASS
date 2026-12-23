@@ -46,6 +46,27 @@ class MpesSmsParserTest {
   val noReceivedAmount=sms.replace("You have received Ksh990.00","You have received an amount")
   assertTrue(MpesSmsParser.parse(noReceivedAmount) is SmsParseResult.Failure)
  }
+ @Test fun identifiesReceivedMoneyConfirmation(){
+  assertTrue(MpesSmsParser.isReceivedMoneyMessage(sms))
+  assertTrue(MpesSmsParser.isReceivedMoneyMessage("Spam Alert: "+sms))
+ }
+ @Test fun ignoresSentMoneyMessages(){
+  val sent="QGH7K2L9P1 Confirmed. You have sent Ksh100.00 to JANE DOE 0712345678 on 21/12/26 at 10:30 AM."
+  assertTrue(!MpesSmsParser.isReceivedMoneyMessage(sent))
+ }
+ @Test fun ignoresFulizaMessages(){
+  val fuliza="QGH7K2L9P1 Confirmed. Fuliza M-PESA amount Ksh100.00 has been deducted."
+  assertTrue(!MpesSmsParser.isReceivedMoneyMessage(fuliza))
+ }
+ @Test fun ignoresWithdrawalsAndOtherTransactions(){
+  val withdrawal="QGH7K2L9P1 Confirmed. You have withdrawn Ksh500.00 from 123456."
+  assertTrue(!MpesSmsParser.isReceivedMoneyMessage(withdrawal))
+ }
+ @Test fun incompleteReceivedReceiptIsStillClassifiedForReview(){
+  val incomplete="QGH7K2L9P1 Confirmed. You have received Ksh100.00"
+  assertTrue(MpesSmsParser.isReceivedMoneyMessage(incomplete))
+  assertTrue(MpesSmsParser.parse(incomplete) is SmsParseResult.Failure)
+ }
  @Test fun rejectsIncompleteReference(){assertTrue(MpesSmsParser.parse(sms.replace("UL9A2B3C4D","UL123")) is SmsParseResult.Failure)}
  @Test fun rejectsUnconfirmedMessages(){assertTrue(MpesSmsParser.parse(sms.replace("Confirmed.","Pending.")) is SmsParseResult.Failure)}
 }
