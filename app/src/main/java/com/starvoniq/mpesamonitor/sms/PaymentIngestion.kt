@@ -31,7 +31,7 @@ class PaymentIngestion(context: Context) {
                 val fare = if (belongsToTrip) trip!!.fareMinor else 0L
                 val assessment = if (belongsToTrip) FarePaymentCalculator.assess(payment.amountMinor, fare) else null
 
-                dao.insertTransaction(
+                val inserted = dao.insertTransaction(
                     TransactionEntity(
                         reference = payment.reference,
                         senderName = payment.senderName,
@@ -47,6 +47,24 @@ class PaymentIngestion(context: Context) {
                         fareMinor = fare
                     )
                 ) != -1L
+
+                // Recalculate every receipt from this payer in this trip. This lets
+                // separate partial sends complete a fare without losing audit rows.
+                if (inserted && belongsToTrip) {
+                    val payerPayments = dao.getPayerTripTransactions(trip!!.id, payment.maskedPhone)
+                    val assessments = FarePaymentCalculator.assessCumulative(
+                        payerPayments.map { it.amountMinor },
+                        trip.fareMinor
+                    )
+                    payerPayments.zip(assessments).forEach { (record, result) ->
+                        dao.updateCumulativePaymentAssessment(
+                            reference = record.reference,
+                            passengers = result.passengerCount,
+                            status = result.status
+                        )
+                    }
+                }
+                inserted
             }
         }
     }
