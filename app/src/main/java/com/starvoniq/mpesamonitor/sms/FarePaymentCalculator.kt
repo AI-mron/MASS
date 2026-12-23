@@ -15,4 +15,28 @@ object FarePaymentCalculator {
         }
         return FareAssessment(passengers, remainder, status)
     }
+
+    /**
+     * Allocates completed fare units across a payer's chronological SMS payments.
+     * Each row receives only the additional passengers completed by that payment.
+     */
+    fun assessCumulative(amountsMinor: List<Long>, fareMinor: Long): List<FareAssessment> {
+        require(fareMinor > 0L) { "Fare must be greater than zero." }
+        var cumulative = 0L
+        var allocatedPassengers = 0
+        return amountsMinor.map { amount ->
+            require(amount >= 0L) { "Amount cannot be negative." }
+            cumulative = Math.addExact(cumulative, amount)
+            val totalPassengers = (cumulative / fareMinor).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val newPassengers = (totalPassengers - allocatedPassengers).coerceAtLeast(0)
+            allocatedPassengers = totalPassengers
+            val remainder = cumulative % fareMinor
+            val status = when {
+                totalPassengers == 0 -> "UNDERPAID"
+                remainder == 0L -> "EXACT"
+                else -> "PARTIAL"
+            }
+            FareAssessment(newPassengers, remainder, status)
+        }
+    }
 }
