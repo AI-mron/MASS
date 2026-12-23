@@ -123,11 +123,11 @@ fun MonitorHomeScreen(vm: MonitorViewModel, onChooseSender: () -> Unit, onReques
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text("M-Pesa sender", fontWeight = FontWeight.SemiBold)
-                            Text(sender?.let { "${it.name} · ${it.number}" } ?: "No contact selected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(sender?.number ?: "No SMS sender selected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedButton(onClick = onChooseSender) { Text(if (sender == null) "Choose" else "Change") }
                     }
-                    if (sender == null) Text("Choose the contact saved as MPESA00. Only messages from this sender are processed.", style = MaterialTheme.typography.bodySmall)
+                    if (sender == null) Text("Select MPESA from the SMS senders found in your inbox. Only messages from MPESA are processed.", style = MaterialTheme.typography.bodySmall)
                     if (!permission || !readPermission) {
                         Text("SMS receive access handles new messages. Read access allows recovery of messages received while MASS was closed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(onClick = onRequestPermission) { Text("Enable SMS access") }
