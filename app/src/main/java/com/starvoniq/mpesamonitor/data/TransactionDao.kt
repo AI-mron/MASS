@@ -24,6 +24,10 @@ interface TransactionDao {
     suspend fun getActiveTrip(): TripEntity?
     @Query("SELECT * FROM transactions WHERE reference = :reference LIMIT 1")
     suspend fun findTransaction(reference: String): TransactionEntity?
+    @Query("SELECT * FROM transactions WHERE tripId = :tripId AND maskedPhone = :maskedPhone ORDER BY receivedAtMillis ASC, transactionDateTimeMillis ASC, reference ASC")
+    suspend fun getPayerTripTransactions(tripId: Long, maskedPhone: String): List<TransactionEntity>
+    @Query("UPDATE transactions SET passengerCount = :passengers, paymentStatus = :status WHERE reference = :reference")
+    suspend fun updateCumulativePaymentAssessment(reference: String, passengers: Int, status: String)
     @Query("SELECT * FROM cash_entries ORDER BY createdAtMillis DESC")
     fun observeAllCashEntries(): Flow<List<CashEntryEntity>>
     @Query("SELECT * FROM cash_entries WHERE tripId = :tripId")
