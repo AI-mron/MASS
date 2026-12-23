@@ -9,8 +9,7 @@ class PaymentIngestion(context: Context) {
     private val dao = MonitorDatabase.getInstance(context.applicationContext).transactionDao()
 
     suspend fun ingest(origin: String, body: String, receivedAt: Long): Boolean {
-        // MPESA sends unrelated alerts too. Only received-money confirmations
-        // should enter the payment pipeline or the review queue.
+        // Ignore MPESA alerts that are not received-money confirmations.
         if (!MpesSmsParser.isReceivedMoneyMessage(body)) return false
 
         return when (val parsed = MpesSmsParser.parse(body)) {
@@ -35,7 +34,7 @@ class PaymentIngestion(context: Context) {
                 val fare = if (belongsToTrip) trip!!.fareMinor else 0L
                 val assessment = if (belongsToTrip) FarePaymentCalculator.assess(payment.amountMinor, fare) else null
 
-                dao.insertTransaction(
+                val inserted = dao.insertTransaction(
                     TransactionEntity(
                         reference = payment.reference,
                         senderName = payment.senderName,
@@ -51,6 +50,24 @@ class PaymentIngestion(context: Context) {
                         fareMinor = fare
                     )
                 ) != -1L
+
+                // Recalculate every receipt from this payer in this trip. This lets
+                // separate partial sends complete a fare without losing audit rows.
+                if (inserted && belongsToTrip) {
+                    val payerPayments = dao.getPayerTripTransactions(trip!!.id, payment.maskedPhone)
+                    val assessments = FarePaymentCalculator.assessCumulative(
+                        payerPayments.map { it.amountMinor },
+                        trip.fareMinor
+                    )
+                    payerPayments.zip(assessments).forEach { (record, result) ->
+                        dao.updateCumulativePaymentAssessment(
+                            reference = record.reference,
+                            passengers = result.passengerCount,
+                            status = result.status
+                        )
+                    }
+                }
+                inserted
             }
         }
     }
