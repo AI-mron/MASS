@@ -1,10 +1,11 @@
 package com.starvoniq.mpesamonitor
 
 import android.Manifest
-import android.content.Intent
-import android.database.Cursor
 import android.os.Bundle
-import android.provider.ContactsContract
+import android.provider.Telephony
+import android.app.AlertDialog
+import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,20 +21,6 @@ import com.starvoniq.mpesamonitor.ui.theme.MPesaMonitorTheme
 class MainActivity : ComponentActivity() {
     private val vm: MonitorViewModel by viewModels()
 
-    private val contactPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) {
-            val uri = result.data?.data ?: return@registerForActivityResult
-            val columns = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
-            contentResolver.query(uri, columns, null, null, null)?.use { cursor: Cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                    val phoneIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    if (nameIndex >= 0 && phoneIndex >= 0) vm.setSender(cursor.getString(nameIndex).orEmpty(), cursor.getString(phoneIndex).orEmpty())
-                }
-            }
-            vm.refreshPermission()
-        }
-    }
 
     private val permissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         vm.refreshPermission()
@@ -48,12 +35,54 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     MonitorHomeScreen(
                         vm = vm,
-                        onChooseSender = { contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) },
+                        onChooseSender = { chooseMpesaSender() },
                         onRequestPermission = { permissionRequest.launch(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)) }
                     )
                 }
             }
         }
+    }
+
+
+    private fun chooseMpesaSender() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Enable SMS access first to find MPESA.", Toast.LENGTH_SHORT).show()
+            permissionRequest.launch(arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS))
+            return
+        }
+
+        val senders = linkedSetOf<String>()
+        contentResolver.query(
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(Telephony.Sms.ADDRESS),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            val addressIndex = cursor.getColumnIndex(Telephony.Sms.ADDRESS)
+            if (addressIndex >= 0) {
+                while (cursor.moveToNext()) {
+                    cursor.getString(addressIndex)?.trim()?.takeIf { it.isNotEmpty() }?.let(senders::add)
+                }
+            }
+        }
+
+        val mpesaSender = senders.firstOrNull { it.equals("MPESA", ignoreCase = true) }
+        if (mpesaSender == null) {
+            Toast.makeText(this, "No MPESA messages found in your SMS inbox.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Select SMS sender")
+            .setItems(arrayOf(mpesaSender)) { _, which ->
+                if (which == 0) {
+                    vm.setSender(mpesaSender, mpesaSender)
+                    vm.syncInbox()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     override fun onResume() {
