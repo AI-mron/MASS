@@ -51,6 +51,7 @@ class SmsInboxSync(private val context: Context) {
                 val body = cursor.getString(bodyIndex).orEmpty()
                 val receivedAt = cursor.getLong(dateIndex)
                 if (!PhoneNumberMatcher.matches(sender.number, address)) continue
+                if (!MpesSmsParser.isReceivedMoneyMessage(body)) continue
 
                 scanned++
                 when (val parsed = MpesSmsParser.parse(body)) {
