@@ -9,6 +9,9 @@ class PaymentIngestion(context: Context) {
     private val dao = MonitorDatabase.getInstance(context.applicationContext).transactionDao()
 
     suspend fun ingest(origin: String, body: String, receivedAt: Long): Boolean {
+        // Ignore MPESA alerts that are not received-money confirmations.
+        if (!MpesSmsParser.isReceivedMoneyMessage(body)) return false
+
         return when (val parsed = MpesSmsParser.parse(body)) {
             is SmsParseResult.Failure -> {
                 dao.insertIssue(
