@@ -1,27 +1,30 @@
-# M-Pesa Monitor
+# MASS
 
-Offline-first Android app for monitoring M-Pesa payment confirmation messages from a selected contact.
+Offline-first Android app for monitoring M-Pesa payments during matatu trips.
 
 ## Features
-- Select a phone-number entry from Contacts; use the contact named MPESA00 for the agreed test setup.
-- Monitor the selected contact's actual phone number, not the masked passenger number in the SMS body.
-- Receive SMS broadcasts and process only messages from the selected number.
+- Select the M-Pesa SMS sender ID (currently `MPESA`) discovered from the phone's SMS inbox; no contact entry is required.
+- Receive new SMS messages and process only messages from the selected sender ID.
+- Recover matching messages from the inbox when MASS is reopened or a trip starts.
 - Parse transaction reference, payer name, masked phone, amount, date and time.
 - Store valid transactions locally in Room and ignore duplicate references.
-- Keep unrecognised messages in a separate review list.
-- Show transaction count, total received and newest-first history.
-- Expand transactions to inspect details and original SMS.
-- Test the same parser manually without saving or counting the preview.
+- Estimate passenger counts from the configured fare and flag partial, underpaid or overpaid payments for review.
+- Record cash collections, manage trips and reconcile passenger counts and revenue.
+- Test the M-Pesa parser manually without saving or counting the preview.
 
 ## Stack
-Kotlin, Jetpack Compose, Material 3, Room, Android SMS BroadcastReceiver, Android Contacts picker and JUnit.
+Kotlin, Jetpack Compose, Material 3, Room, Android SMS BroadcastReceiver and JUnit.
 
 ## Build
 Requirements: JDK 17, Android SDK Platform 36, Build-Tools 36.x and Gradle 8.13.
-Run: gradle testDebugUnitTest assembleDebug
+
+Run:
+```powershell
+.\gradlew.bat testDebugUnitTest assembleDebug
+```
 
 ## Permissions
-SMS access is requested at runtime. Contact selection uses Android's system picker and reads only the selected phone-number entry.
+SMS access is requested at runtime. `READ_SMS` is used to discover the MPESA sender ID and recover messages; `RECEIVE_SMS` handles new messages.
 
-## Deferred scope
-No trip matching, passenger counts, fare rules, cloud services, AI, Safaricom sender-ID discovery or backend synchronisation.
+## Current scope
+M-Pesa messages from sender ID `MPESA` are supported. Other SMS senders may be discovered in a future version when their message parsers are added.
